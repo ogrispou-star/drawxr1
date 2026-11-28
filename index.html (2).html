@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Spatial Painter XR — A-Frame WebXR</title>
+  <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
+  <style>
+    :root {
+      --panel-bg: rgba(15, 20, 34, 0.82);
+      --panel-border: rgba(148, 163, 184, 0.22);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-blue: #4f6ef7;
+      --accent-teal: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1020;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text-main);
+    }
+
+    body.xr-active #hud-overlay {
+      display: none;
+    }
+
+    #hud-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    /* Top Left */
+    .top-left {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .brand-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px 10px 12px;
+      border-radius: 16px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #6366f1, #a855f7);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.45);
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .xr-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .xr-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      color: var(--text-main);
+      backdrop-filter: blur(14px);
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .xr-btn:hover {
+      transform: translateY(-1px);
+      background: rgba(30, 41, 68, 0.94);
+    }
+
+    .xr-btn.ar {
+      background: var(--accent-teal);
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #042017;
+    }
+
+    .xr-btn.ar:hover {
+      background: #14c88d;
+    }
+
+    /* Top Right */
+    .top-right {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 16px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+      pointer-events: auto;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+    }
+
+    .mode-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 11px;
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .mode-btn.active {
+      background: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(79, 110, 247, 0.45);
+    }
+
+    /* Bottom Dock */
+    .bottom-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-radius: 20px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
+      max-width: 96vw;
+    }
+
+    .swatches {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .swatch:hover {
+      transform: scale(1.12);
+    }
+
+    .swatch.active {
+      transform: scale(1.16);
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px var(--accent-blue);
+    }
+
+    .divider {
+      width: 1px;
+      height: 24px;
+      background: var(--panel-border);
+    }
+
+    .size-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .size-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid var(--panel-border);
+      background: rgba(30, 41, 68, 0.75);
+      color: #e2e8f0;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .size-btn.active {
+      background: var(--accent-blue);
+      border-color: #818cf8;
+    }
+
+    .size-dot {
+      border-radius: 999px;
+      background: #ffffff;
+      display: block;
+    }
+
+    .depth-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      font-weight: 500;
+    }
+
+    .depth-control input[type="range"] {
+      width: 84px;
+      accent-color: #6366f1;
+      cursor: pointer;
+    }
+
+    .dock-btn {
+      padding: 6px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--panel-border);
+      background: rgba(30, 41, 68, 0.85);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .dock-btn:hover {
+      background: rgba(51, 65, 85, 0.95);
+    }
+
+    .dock-btn.clear:hover {
+      background: rgba(153, 27, 27, 0.92);
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <div id="hud-overlay">
+    <div class="top-left">
+      <div class="brand-card">
+        <div class="brand-icon">🖌️</div>
+        <div>
+          <div class="brand-title">Spatial Painter XR</div>
+          <div id="hud-subtitle" class="brand-sub">Desktop 3D Canvas • Drag to Paint</div>
+        </div>
+      </div>
+
+      <div class="xr-actions">
+        <button id="btn-vr" class="xr-btn" type="button">
+          <span>🌐</span>
+          <span>Enter VR</span>
+        </button>
+        <button id="btn-ar" class="xr-btn ar" type="button">
+          <span>👁️</span>
+          <span>Enter AR (Quest 3)</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <button id="btn-mode-paint" class="mode-btn active" type="button">
+        <span>🖌️</span>
+        <span>Paint (Drag)</span>
+      </button>
+      <button id="btn-mode-look" class="mode-btn" type="button">
+        <span>🧭</span>
+        <span>Look / Move (WASD)</span>
+      </button>
+    </div>
+
+    <div class="bottom-dock">
+      <div id="hud-swatches" class="swatches"></div>
+
+      <div class="divider"></div>
+
+      <div class="size-group">
+        <button class="size-btn" data-size="S" title="Small" type="button">
+          <span class="size-dot" style="width: 6px; height: 6px;"></span>
+        </button>
+        <button class="size-btn active" data-size="M" title="Medium" type="button">
+          <span class="size-dot" style="width: 11px; height: 11px;"></span>
+        </button>
+        <button class="size-btn" data-size="L" title="Large" type="button">
+          <span class="size-dot" style="width: 16px; height: 16px;"></span>
+        </button>
+      </div>
+
+      <div class="divider"></div>
+
+      <label class="depth-control">
+        <span>Depth:</span>
+        <input id="depth-range" type="range" min="0.5" max="3.0" step="0.05" value="1.35" />
+        <span id="depth-label">1.35m</span>
+      </label>
+
+      <div class="divider"></div>
+
+      <button id="btn-undo" class="dock-btn" type="button">Undo</button>
+      <button id="btn-clear" class="dock-btn clear" type="button">Clear</button>
+    </div>
+  </div>
+
+  <script>
+    const COLORS = [
+      '#ff5c6c', '#ff9f1c', '#ffd12e', '#10b981', '#06b6d4',
+      '#3b82f6', '#8b5cf6', '#ec4899', '#ffffff', '#1e293b'
+    ];
+
+    const BRUSH_RADII = {
+      S: 0.008,
+      M: 0.016,
+      L: 0.030
+    };
+
+    const Store = {
+      color: COLORS[0],
+      sizeKey: 'M',
+      radius: BRUSH_RADII.M,
+      depth: 1.35,
+      mode: 'paint', // 'paint' | 'look'
+      strokes: [],
+      subs: new Set(),
+
+      subscribe(fn) {
+        this.subs.add(fn);
+      },
+
+      emit() {
+        this.subs.forEach((fn) => fn(this));
+      },
+
+      setColor(hex) {
+        this.color = hex;
+        this.emit();
+      },
+
+      setSize(key) {
+        if (!BRUSH_RADII[key]) return;
+        this.sizeKey = key;
+        this.radius = BRUSH_RADII[key];
+        this.emit();
+      },
+
+      setDepth(val) {
+        this.depth = Number(val);
+        this.emit();
+      },
+
+      setMode(nextMode) {
+        this.mode = nextMode;
+        const cam = document.querySelector('#cam');
+        if (cam) {
+          cam.setAttribute('look-controls', `enabled: ${nextMode === 'look'}; pointerLockEnabled: false`);
+        }
+        this.emit();
+      },
+
+      startStroke(color, radius) {
+        const scene = document.querySelector('a-scene');
+        if (!scene || !scene.object3D) return null;
+        const group = new THREE.Group();
+        group.userData.isStroke = true;
+        scene.object3D.add(group);
+        const stroke = { group, color, radius, points: [] };
+        this.strokes.push(stroke);
+        return stroke;
+      },
+
+      addPoint(stroke, worldPos) {
+        if (!stroke) return;
+        const pt = worldPos.clone();
+        const prev = stroke.points[stroke.points.length - 1];
+        if (prev && prev.distanceTo(pt) < 0.004) return;
+
+        stroke.points.push(pt);
+        const len = stroke.points.length;
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: stroke.color,
+          roughness: 0.32,
+          metalness: 0.06
+        });
+
+        const joint = new THREE.Mesh(new THREE.SphereGeometry(stroke.radius, 10, 10), mat);
+        joint.position.copy(pt);
+        stroke.group.add(joint);
+
+        if (len >= 2) {
+          const p1 = stroke.points[len - 2];
+          const p2 = stroke.points[len - 1];
+          const dist = p1.distanceTo(p2);
+          if (dist > 0.0005) {
+            const seg = new THREE.Mesh(
+              new THREE.CylinderGeometry(stroke.radius, stroke.radius, dist, 10, 1),
+              mat
+            );
+            seg.position.copy(p1).add(p2).multiplyScalar(0.5);
+            seg.quaternion.setFromUnitVectors(
+              new THREE.Vector3(0, 1, 0),
+              p2.clone().sub(p1).normalize()
+            );
+            stroke.group.add(seg);
+          }
+        }
+      },
+
+      undo() {
+        const stroke = this.strokes.pop();
+        if (!stroke) return;
+        this.dispose(stroke.group);
+      },
+
+      clear() {
+        while (this.strokes.length > 0) {
+          this.dispose(this.strokes.pop().group);
+        }
+      },
+
+      dispose(group) {
+        if (!group) return;
+        if (group.parent) group.parent.remove(group);
+        group.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+            else obj.material.dispose();
+          }
+        });
+      }
+    };
+
+    AFRAME.registerComponent('xr-controller-manager', {
+      init() {
+        const studio = document.querySelector('#vr-studio');
+        const vrBtn = document.querySelector('#btn-vr');
+        const arBtn = document.querySelector('#btn-ar');
+
+        const sync = () => {
+          const inXR = this.el.is('vr-mode') || this.el.is('ar-mode');
+          const isAR = this.el.is('ar-mode');
+          document.body.classList.toggle('xr-active', inXR);
+          if (studio) studio.setAttribute('visible', !isAR);
+        };
+
+        this.el.addEventListener('enter-vr', sync);
+        this.el.addEventListener('exit-vr', sync);
+
+        if (vrBtn) {
+          vrBtn.addEventListener('click', () => {
+            if (this.el.enterVR) this.el.enterVR();
+          });
+        }
+
+        if (arBtn) {
+          arBtn.addEventListener('click', async () => {
+            if (!navigator.xr) return;
+            try {
+              const session = await navigator.xr.requestSession('immersive-ar', {
+                optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+              });
+              this.el.renderer.xr.setReferenceSpaceType('local-floor');
+              await this.el.renderer.xr.setSession(session);
+            } catch (err) {
+              console.warn('AR session error:', err);
+            }
+          });
+        }
+      }
+    });
+
+    AFRAME.registerComponent('spatial-palette', {
+      init() {
+        this.swatches = [];
+        this.sizeButtons = [];
+
+        const panelW = 0.72;
+        const panelH = 0.24;
+
+        const bg = document.createElement('a-plane');
+        bg.setAttribute('width', String(panelW));
+        bg.setAttribute('height', String(panelH));
+        bg.setAttribute('material', 'color: #131a2d; opacity: 0.92; transparent: true; roughness: 0.55');
+        bg.setAttribute('class', 'collidable');
+        this.el.appendChild(bg);
+
+        // GRAB BAR
+        const grabBar = document.createElement('a-box');
+        grabBar.setAttribute('width', String(panelW));
+        grabBar.setAttribute('height', '0.036');
+        grabBar.setAttribute('depth', '0.016');
+        grabBar.setAttribute('position', `0 ${panelH / 2 + 0.022} 0.005`);
+        grabBar.setAttribute('color', '#253252');
+        grabBar.setAttribute('class', 'collidable');
+        this.el.appendChild(grabBar);
+
+        const grabLabel = document.createElement('a-text');
+        grabLabel.setAttribute('value', 'SPATIAL PALETTE   GRAB BAR');
+        grabLabel.setAttribute('align', 'center');
+        grabLabel.setAttribute('position', `0 ${panelH / 2 + 0.022} 0.015`);
+        grabLabel.setAttribute('scale', '0.13 0.13 0.13');
+        grabLabel.setAttribute('color', '#cbd5e1');
+        this.el.appendChild(grabLabel);
+
+        // Color swatches
+        const startX = -0.252;
+        const gap = 0.056;
+        COLORS.slice(0, 10).forEach((hex, idx) => {
+          const btn = document.createElement('a-cylinder');
+          btn.setAttribute('radius', '0.019');
+          btn.setAttribute('height', '0.012');
+          btn.setAttribute('rotation', '90 0 0');
+          btn.setAttribute('position', `${startX + idx * gap} 0.032 0.01`);
+          btn.setAttribute('color', hex);
+          btn.setAttribute('class', 'collidable palette-target');
+
+          const ring = document.createElement('a-ring');
+          ring.setAttribute('radius-inner', '0.022');
+          ring.setAttribute('radius-outer', '0.027');
+          ring.setAttribute('position', '0 0.007 0');
+          ring.setAttribute('rotation', '-90 0 0');
+          ring.setAttribute('color', '#ffffff');
+          ring.setAttribute('visible', idx === 0 ? 'true' : 'false');
+          btn.appendChild(ring);
+
+          btn.addEventListener('click', () => Store.setColor(hex));
+          this.el.appendChild(btn);
+          this.swatches.push({ hex, ring });
+        });
+
+        // Bottom row: S, M, L, UNDO, CLEAR
+        const yRow = -0.052;
+        ['S', 'M', 'L'].forEach((k, i) => {
+          const b = this.makeBtn(k, -0.25 + i * 0.062, yRow, 0.052, 0.042, '#1e293b', () => Store.setSize(k));
+          this.sizeButtons.push({ key: k, box: b.box });
+        });
+
+        this.makeBtn('UNDO', 0.045, yRow, 0.14, 0.042, '#334155', () => Store.undo());
+        this.makeBtn('CLEAR', 0.225, yRow, 0.15, 0.042, '#7f1d1d', () => Store.clear());
+
+        Store.subscribe((st) => {
+          this.swatches.forEach((s) => {
+            s.ring.setAttribute('visible', s.hex.toLowerCase() === st.color.toLowerCase());
+          });
+          this.sizeButtons.forEach((b) => {
+            b.box.setAttribute('color', b.key === st.sizeKey ? '#4f6ef7' : '#1e293b');
+          });
+        });
+      },
+
+      makeBtn(label, x, y, w, h, bg, fn) {
+        const wrap = document.createElement('a-entity');
+        wrap.setAttribute('position', `${x} ${y} 0.01`);
+
+        const box = document.createElement('a-box');
+        box.setAttribute('width', String(w));
+        box.setAttribute('height', String(h));
+        box.setAttribute('depth', '0.014');
+        box.setAttribute('color', bg);
+        box.setAttribute('class', 'collidable palette-target');
+
+        const txt = document.createElement('a-text');
+        txt.setAttribute('value', label);
+        txt.setAttribute('align', 'center');
+        txt.setAttribute('position', '0 0 0.009');
+        txt.setAttribute('scale', '0.13 0.13 0.13');
+        txt.setAttribute('color', '#f8fafc');
+
+        box.addEventListener('click', () => {
+          box.setAttribute('scale', '0.93 0.93 0.93');
+          setTimeout(() => box.setAttribute('scale', '1 1 1'), 110);
+          fn();
+        });
+
+        wrap.appendChild(box);
+        wrap.appendChild(txt);
+        this.el.appendChild(wrap);
+        return { wrap, box, txt };
+      }
+    });
+
+    AFRAME.registerComponent('desktop-painter', {
+      init() {
+        this.drawing = false;
+        this.stroke = null;
+        this.raycaster = new THREE.Raycaster();
+        this.pointer = new THREE.Vector2();
+        this.plane = new THREE.Plane();
+        this.camPos = new THREE.Vector3();
+        this.camDir = new THREE.Vector3();
+        this.hit = new THREE.Vector3();
+
+        this.tipMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(Store.radius, 12, 12),
+          new THREE.MeshBasicMaterial({ color: Store.color, transparent: true, opacity: 0.8 })
+        );
+        this.tipMesh.visible = false;
+        this.el.sceneEl.object3D.add(this.tipMesh);
+
+        const bind = () => {
+          const canvas = this.el.sceneEl.canvas;
+          if (!canvas) return;
+
+          canvas.addEventListener('pointerdown', (e) => {
+            if (this.el.sceneEl.is('vr-mode') || this.el.sceneEl.is('ar-mode')) return;
+            if (Store.mode !== 'paint') return;
+
+            const cam = this.el.getObject3D('camera');
+            if (!cam) return;
+            this.updatePointer(e, canvas);
+            this.raycaster.setFromCamera(this.pointer, cam);
+
+            const targets = Array.from(document.querySelectorAll('.palette-target')).map((el) => el.object3D);
+            const hits = this.raycaster.intersectObjects(targets, true);
+            if (hits.length > 0) {
+              let obj = hits[0].object;
+              while (obj && !obj.el) obj = obj.parent;
+              if (obj && obj.el) obj.el.emit('click');
+              return;
+            }
+
+            cam.getWorldPosition(this.camPos);
+            cam.getWorldDirection(this.camDir);
+            const anchor = this.camPos.clone().addScaledVector(this.camDir, Store.depth);
+            this.plane.setFromNormalAndCoplanarPoint(this.camDir.clone().negate(), anchor);
+
+            this.drawing = true;
+            this.stroke = Store.startStroke(Store.color, Store.radius);
+            this.record(cam);
+          });
+
+          window.addEventListener('pointermove', (e) => {
+            const cam = this.el.getObject3D('camera');
+            if (!cam || this.el.sceneEl.is('vr-mode') || this.el.sceneEl.is('ar-mode')) {
+              this.tipMesh.visible = false;
+              return;
+            }
+            this.updatePointer(e, canvas);
+            this.raycaster.setFromCamera(this.pointer, cam);
+
+            if (Store.mode === 'paint') {
+              cam.getWorldPosition(this.camPos);
+              cam.getWorldDirection(this.camDir);
+              const anchor = this.camPos.clone().addScaledVector(this.camDir, Store.depth);
+              this.plane.setFromNormalAndCoplanarPoint(this.camDir.clone().negate(), anchor);
+
+              if (this.raycaster.ray.intersectPlane(this.plane, this.hit)) {
+                this.tipMesh.visible = true;
+                this.tipMesh.position.copy(this.hit);
+                this.tipMesh.material.color.set(Store.color);
+                this.tipMesh.scale.setScalar(Store.radius / 0.016);
+              }
+            } else {
+              this.tipMesh.visible = false;
+            }
+
+            if (this.drawing && this.stroke) this.record(cam);
+          });
+
+          window.addEventListener('pointerup', () => {
+            this.drawing = false;
+            this.stroke = null;
+          });
+        };
+
+        if (this.el.sceneEl.canvas) bind();
+        else this.el.sceneEl.addEventListener('render-target-loaded', bind);
+      },
+
+      updatePointer(e, canvas) {
+        const rect = canvas.getBoundingClientRect();
+        this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      },
+
+      record(cam) {
+        this.raycaster.setFromCamera(this.pointer, cam);
+        if (this.raycaster.ray.intersectPlane(this.plane, this.hit)) {
+          Store.addPoint(this.stroke, this.hit);
+        }
+      }
+    });
+
+    AFRAME.registerComponent('controller-brush', {
+      init() {
+        this.painting = false;
+        this.stroke = null;
+        this.pos = new THREE.Vector3();
+
+        this.tip = document.createElement('a-sphere');
+        this.tip.setAttribute('radius', String(Store.radius));
+        this.tip.setAttribute('position', '0 -0.02 -0.06');
+        this.tip.setAttribute('color', Store.color);
+        this.el.appendChild(this.tip);
+
+        this.el.addEventListener('triggerdown', () => {
+          const ray = this.el.components.raycaster;
+          if (ray && ray.intersectedEls && ray.intersectedEls.some((el) => el.classList.contains('palette-target'))) {
+            return;
+          }
+          this.painting = true;
+          this.stroke = Store.startStroke(Store.color, Store.radius);
+          this.sample();
+        });
+
+        this.el.addEventListener('triggerup', () => {
+          this.painting = false;
+          this.stroke = null;
+        });
+      },
+
+      sample() {
+        if (!this.stroke) return;
+        this.tip.object3D.getWorldPosition(this.pos);
+        Store.addPoint(this.stroke, this.pos);
+      },
+
+      tick() {
+        this.tip.setAttribute('color', Store.color);
+        this.tip.setAttribute('radius', String(Store.radius));
+        if (this.painting && this.stroke) this.sample();
+      }
+    });
+
+    AFRAME.registerComponent('hand-brush', {
+      init() {
+        this.pinching = false;
+        this.stroke = null;
+        this.pos = new THREE.Vector3();
+        this.btnPos = new THREE.Vector3();
+        this.lastTap = 0;
+
+        this.marker = document.createElement('a-sphere');
+        this.marker.setAttribute('radius', String(Store.radius));
+        this.marker.setAttribute('color', Store.color);
+        this.el.sceneEl.appendChild(this.marker);
+
+        this.el.addEventListener('pinchstarted', () => {
+          this.pinching = true;
+          this.stroke = Store.startStroke(Store.color, Store.radius);
+        });
+
+        this.el.addEventListener('pinchended', () => {
+          this.pinching = false;
+          this.stroke = null;
+        });
+      },
+
+      tick(time) {
+        this.marker.setAttribute('color', Store.color);
+        this.marker.setAttribute('radius', String(Store.radius));
+
+        const handComp = this.el.components['hand-tracking-controls'];
+        const tipBone = handComp && handComp.indexTipBone ? handComp.indexTipBone : null;
+        if (tipBone) tipBone.getWorldPosition(this.pos);
+        else this.el.object3D.getWorldPosition(this.pos);
+
+        this.marker.setAttribute('position', `${this.pos.x} ${this.pos.y} ${this.pos.z}`);
+
+        if (time - this.lastTap > 350) {
+          const targets = document.querySelectorAll('.palette-target');
+          for (let i = 0; i < targets.length; i++) {
+            targets[i].object3D.getWorldPosition(this.btnPos);
+            if (this.pos.distanceTo(this.btnPos) < 0.04) {
+              targets[i].emit('click');
+              this.lastTap = time;
+              break;
+            }
+          }
+        }
+
+        if (this.pinching && this.stroke) Store.addPoint(this.stroke, this.pos);
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const swatchContainer = document.querySelector('#hud-swatches');
+      const paintBtn = document.querySelector('#btn-mode-paint');
+      const lookBtn = document.querySelector('#btn-mode-look');
+      const subtitle = document.querySelector('#hud-subtitle');
+      const depthInput = document.querySelector('#depth-range');
+      const depthLabel = document.querySelector('#depth-label');
+      const undoBtn = document.querySelector('#btn-undo');
+      const clearBtn = document.querySelector('#btn-clear');
+      const sizeBtns = Array.from(document.querySelectorAll('.size-btn'));
+
+      const swatchNodes = COLORS.map((hex, i) => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = `swatch${i === 0 ? ' active' : ''}`;
+        el.style.background = hex;
+        el.title = hex;
+        el.addEventListener('click', () => Store.setColor(hex));
+        swatchContainer.appendChild(el);
+        return { hex, el };
+      });
+
+      paintBtn.addEventListener('click', () => Store.setMode('paint'));
+      lookBtn.addEventListener('click', () => Store.setMode('look'));
+      sizeBtns.forEach((btn) => btn.addEventListener('click', () => Store.setSize(btn.dataset.size)));
+      depthInput.addEventListener('input', (e) => Store.setDepth(e.target.value));
+      undoBtn.addEventListener('click', () => Store.undo());
+      clearBtn.addEventListener('click', () => Store.clear());
+
+      Store.subscribe((st) => {
+        swatchNodes.forEach((s) => s.el.classList.toggle('active', s.hex.toLowerCase() === st.color.toLowerCase()));
+        sizeBtns.forEach((b) => b.classList.toggle('active', b.dataset.size === st.sizeKey));
+        paintBtn.classList.toggle('active', st.mode === 'paint');
+        lookBtn.classList.toggle('active', st.mode === 'look');
+        subtitle.textContent =
+          st.mode === 'paint'
+            ? 'Desktop 3D Canvas • Drag to Paint'
+            : 'Desktop 3D Canvas • Look / Move (WASD)';
+        depthLabel.textContent = `${st.depth.toFixed(2)}m`;
+      });
+    });
+  </script>
+
+  <a-scene
+    xr-controller-manager
+    vr-mode-ui="enabled: false"
+    renderer="antialias: true; alpha: true; colorManagement: true"
+    webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking, bounded-floor"
+  >
+    <a-light type="ambient" intensity="0.9" color="#ffffff"></a-light>
+    <a-light type="directional" position="2 5 3" intensity="0.85"></a-light>
+
+    <a-entity id="vr-studio">
+      <a-sky color="#0b1020"></a-sky>
+      <a-plane
+        rotation="-90 0 0"
+        width="30"
+        height="30"
+        color="#131c31"
+        material="roughness: 0.92"
+      ></a-plane>
+    </a-entity>
+
+    <a-entity
+      id="spatial-palette"
+      spatial-palette
+      position="-0.22 1.15 -1.05"
+      rotation="-10 12 0"
+    ></a-entity>
+
+    <a-entity id="rig" position="0 0 0">
+      <a-camera
+        id="cam"
+        position="0 1.6 0"
+        wasd-controls="enabled: true; acceleration: 18"
+        look-controls="enabled: false; pointerLockEnabled: false"
+        desktop-painter
+      ></a-camera>
+
+      <a-entity
+        id="left-controller"
+        meta-touch-controls="hand: left"
+        raycaster="objects: .collidable; far: 6"
+        line="color: #818cf8; opacity: 0.85"
+        controller-brush
+      ></a-entity>
+
+      <a-entity
+        id="right-controller"
+        meta-touch-controls="hand: right"
+        raycaster="objects: .collidable; far: 6"
+        line="color: #818cf8; opacity: 0.85"
+        controller-brush
+      ></a-entity>
+
+      <a-entity
+        id="left-hand"
+        hand-tracking-controls="hand: left"
+        hand-brush
+      ></a-entity>
+
+      <a-entity
+        id="right-hand"
+        hand-tracking-controls="hand: right"
+        hand-brush
+      ></a-entity>
+    </a-entity>
+  </a-scene>
+</body>
+</html>
